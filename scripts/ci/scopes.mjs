@@ -27,7 +27,7 @@ const WINDOWS_PROCESS_INPUTS = [
 ];
 
 export const SHARED_BOUNDARY =
-  /^(src\/process\/|src\/filesystem\/|src\/contracts\/tool|src\/server\/createServer|src\/cli\.ts|scripts\/ci\/)/;
+  /^(src\/process\/|src\/filesystem\/|src\/contracts\/tool|src\/server\/createServer|src\/cli\.ts|scripts\/ci\/|src\/domain\/json(?:StringByteLength|ValueByteLength|Serialization)\.ts$)/;
 
 const CAPTURE_SHARED_INPUTS = [
   "src/process/LinuxResourceLimits*",
@@ -205,9 +205,6 @@ const PATH_SCOPES = {
     "src/domain/gbaRomHeader*.ts",
     "src/artifacts/NdsRomArtifactReader*.ts",
     "src/domain/ndsRom*.ts",
-    "src/artifacts/LuaBytecodeArtifactReader*.ts",
-    "src/domain/luaBytecode*.ts",
-    "docs/guides/artifacts/lua-bytecode.md",
     "src/artifacts/Image4ArtifactReader*.ts",
     "src/domain/apple/image4*.ts",
     "docs/guides/apple/image4-containers.md",
@@ -276,6 +273,8 @@ const PATH_SCOPES = {
     "bridge/process/**",
     "scripts/verify/apple/**",
     "scripts/ci/darwin-gated-tests.mjs",
+    "scripts/ci/apple-native-test-inventory.mjs",
+    "scripts/ci/prepare-apple-test-helper.mjs",
     "scripts/ci/darwin-gate-candidates.mjs",
     "tests/boundary/filesystem/ciDarwinGatedTests.test.ts",
     "tests/acceptance/artifactDmgAttachmentRecoveryCli.test.ts",
