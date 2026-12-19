@@ -49,6 +49,9 @@ attachment and configuration restoration across clients.
 npx rea-agents setup
 ```
 
+REA can inspect files on its own. For deeper analysis of compiled programs,
+it uses a separate tool such as [Ghidra](#ghidra).
+
 Choose the agents to configure, review the proposed paths and changes, and
 approve the plan. npm's package-download approval and REA's setup approval are
 separate. Setup asks before changing agent configuration or installing Hopper.
@@ -252,6 +255,13 @@ selected skill destination independently of MCP registration selection. The
 final `doctor.scope.skill_clients` records which skill destinations were
 checked; `doctor.scope.clients` continues to describe required registrations.
 An unselected shared skill does not affect a client-only refresh.
+
+When you combine `--client` and `--skill-client`, the latter sets the whole
+list of skill destinations. For example, `rea setup --client codex
+--skill-client claude_code --dry-run` previews a Codex registration and a
+Claude Code skill. To include the Codex skill too, add `--skill-client codex`.
+Leave out `--skill=false` when you want any skills installed, since it skips
+even explicitly selected destinations.
 
 `doctor --skill --json` verifies the selected copies against the bundled
 instructions and references. Consumers should use `identity.skill.state`,

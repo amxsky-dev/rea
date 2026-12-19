@@ -21,8 +21,16 @@ symbol index where LLVM reads it: after the linker members and any long-name
 table. An Arm64EC index anywhere else is read as an ordinary member named
 `/<ECSYMBOLS>/`, as `llvm-ar t` lists one placed after an ordinary member. That
 name has no safe path, so coverage is unknown and later members are still
-listed. For GNU thin archives, the original path and recorded size appear as
-declaration metadata.
+listed.
+
+For GNU thin archives, find occurrences with `format_metadata.external: true`.
+Their logical paths use `external/N`, where `N` counts headers from one,
+including symbol and name tables. For example, the first external member
+after a single name table has path `external/2`. Read `format_metadata.source_path`
+and `format_metadata.member_bytes` for the recorded path and size. The
+occurrence's `declared_size` and `source_location` are both `null` because the
+archive holds no payload for that member.
+
 REA does not open referenced files. Flattened GNU thin archives also retain
 the nested member offset in `nested_member_offset`, without opening the nested
 archive.
@@ -59,9 +67,24 @@ inline Evidence. Page retained inventory with `inspect_analysis_view` kind
 `inventory`, selecting exact paths or IDs, path globs, fields and size order;
 page the written-file list with kind `artifact-extraction`.
 
+## Incomplete members and reader limits
+
 A malformed or truncated member leaves earlier observations available with
 unknown coverage. Blank or malformed permissions remain unknown, including
 whether a member is executable.
+
+A short member header fails inspection even when earlier members were
+readable. When the partial inventory is inline, read those members in
+`details.partial_observation.normalized_result.occurrences`. A budgeted
+summary omits the members. Follow `details.partial_observation_delivery.next`
+when present, or repeat the CLI inspection with `--detail complete`.
+
+For example, if a complete member ends at byte offset 70 and only six bytes
+of the next header remain, `details` reports
+`failure_kind: "truncated"`, `field: "header"`, `offset: 70`,
+`available_bytes: 6` and `required_bytes: 60`. These byte counts describe
+that header alone. Obtain the complete archive before retrying. Raising
+`header_count` cannot supply the missing bytes.
 
 Reader admission uses `artifact_limits.ar`: `header_count` (100,000 by default,
 including symbol and name-table headers), `name_bytes` (4 KiB per extended name),

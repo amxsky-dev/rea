@@ -698,6 +698,7 @@ it("requires Windows coverage for Windows-only modules in a mixed selection", as
   const root = await createTestTempDirectory("rea-ci-report-mixed-windows-");
   const portable = "tests/portable.test.ts";
   const windows = "tests/windows.test.ts";
+  const windowsConditional = "tests/windows-conditional.test.ts";
   const windowsTable = "tests/windows-table.test.ts";
   const macos = "tests/macos.test.ts";
   const optional = "tests/optional.test.ts";
@@ -712,6 +713,10 @@ it("requires Windows coverage for Windows-only modules in a mixed selection", as
     [
       windowsTable,
       'const empty = [] as const; const windows = ["windows"] as const; const rows = process.platform === "win32" ? windows : empty; it.for(rows)("%s", () => {});',
+    ],
+    [
+      windowsConditional,
+      'it.skipIf(process.platform === "win32" ? process.arch !== "x64" : true)("Windows", () => {});',
     ],
     [macos, 'it.runIf(process.platform === "darwin")("Mac only", () => {});'],
     [
@@ -752,6 +757,7 @@ it("requires Windows coverage for Windows-only modules in a mixed selection", as
   const selection = await plan([
     portable,
     windows,
+    windowsConditional,
     windowsTable,
     ...optionalFiles,
   ]);
@@ -763,6 +769,7 @@ it("requires Windows coverage for Windows-only modules in a mixed selection", as
   await inspect(selection, { windows: "true" });
   expect(JSON.parse(await readFile(output, "utf8"))).toEqual([
     windows,
+    windowsConditional,
     windowsTable,
   ]);
   await inspect(await plan([portable, ...optionalFiles]));
@@ -1334,6 +1341,48 @@ it.each([
     await expectNoTimingHistory(root);
   },
 );
+
+it("renders test paths with line breaks on one summary line", async () => {
+  const root = await createTestTempDirectory("rea-ci-multiline-report-");
+  const name = "tests/skipped |\r\n## Injected heading.test.ts";
+  await writeTimingReport(root, {
+    version: 1,
+    success: true,
+    unhandledErrors: 0,
+    files: [
+      { name: "tests/sample.test.ts", durationMs: 5, state: "passed" },
+      { name, durationMs: 7, state: "skipped" },
+    ],
+  });
+  const { summary } = await executeTimingReport(root);
+  expect(summary.split("\n")).not.toContain("## Injected heading.test.ts");
+  expect(summary).toContain("- tests/skipped \\| ## Injected heading.test.ts");
+  expect(summary).toContain(
+    "| tests/skipped \\| ## Injected heading.test.ts | 7 |",
+  );
+});
+
+it("renders selection reasons with line breaks on one summary line", async () => {
+  const root = await createTestTempDirectory("rea-ci-multiline-selection-");
+  await writeTimingReport(root, {
+    version: 1,
+    success: true,
+    unhandledErrors: 0,
+    files: [{ name: "tests/sample.test.ts", durationMs: 5, state: "passed" }],
+  });
+  const { summary } = await executeTimingReport(root, {
+    CI_TEST_SELECTION: JSON.stringify({
+      version: 3,
+      mode: "full",
+      reason:
+        "Input is not traced to tests: src/notes\n## Injected heading.txt",
+    }),
+  });
+  expect(summary.split("\n")).not.toContain("## Injected heading.txt.");
+  expect(summary).toContain(
+    "Portable tests: complete suite. Input is not traced to tests: src/notes ## Injected heading.txt.",
+  );
+});
 
 it("recovers complete module costs from real blob reports without executing tests again", async () => {
   const root = await createTestTempDirectory("rea-ci-module-timing-");

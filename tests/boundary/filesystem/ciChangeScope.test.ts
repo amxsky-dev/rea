@@ -104,6 +104,7 @@ async function runPlanScript(
     full = false,
     skipFull = false,
     commentMerge = "",
+    summaryPath = "",
   } = {},
 ) {
   const output = join(directory, "scope-output");
@@ -124,11 +125,42 @@ async function runPlanScript(
         CI_FULL: String(full),
         CI_SKIP_FULL: String(skipFull),
         GITHUB_OUTPUT: output,
+        GITHUB_STEP_SUMMARY: summaryPath,
       },
     },
   );
   return z.record(z.string(), z.unknown()).parse(JSON.parse(result.stdout));
 }
+
+it("keeps line breaks in changed paths out of the selected-lanes summary", async ({
+  skip,
+}) => {
+  skip(
+    process.platform === "win32",
+    "the fixture uses a newline in a filename",
+  );
+  const { directory, base } = await fixture();
+  const path = "src/provider\nfixture.ts";
+  const head = await change(directory, [path]);
+  const summaryPath = join(directory, "step-summary.md");
+  const result = await runPlanScript(directory, base, head, { summaryPath });
+  const plan = z
+    .object({
+      reasons: z.array(z.string()),
+      testSelection: z.object({ mode: z.literal("full"), reason: z.string() }),
+    })
+    .parse(result);
+
+  expect(plan.reasons).toContain("Unowned runtime source: " + path);
+  expect(plan.testSelection.reason).toBe(
+    "Input is not traced to tests: " + path,
+  );
+  const lines = (await readFile(summaryPath, "utf8")).split("\n");
+  expect(lines).toContain("Unowned runtime source: src/provider fixture.ts");
+  expect(lines).toContain(
+    "Portable tests (full): Input is not traced to tests: src/provider fixture.ts",
+  );
+});
 
 it("prepares the parser only for regular TypeScript files losing lines", async () => {
   const { directory } = await fixture();
@@ -572,6 +604,62 @@ it.each([
   },
 );
 
+it("keeps Markdown summary formatting portable without narrowing changes to the planner", async () => {
+  const summary = "scripts/ci/summary-text.mjs";
+  const planner = "scripts/ci/plan.mjs";
+  expect(
+    await classifyPaths([
+      summary,
+      "tests/boundary/filesystem/ciSummaryText.test.ts",
+    ]),
+  ).toMatchObject({
+    code: true,
+    runtime: false,
+    testSelection: { mode: "full" },
+  });
+  for (const paths of [[planner], [summary, planner]]) {
+    expect(await classifyPaths(paths)).toMatchObject({
+      code: true,
+      runtime: true,
+    });
+  }
+});
+
+it("selects PR CI health tests while preserving the full suite for shared CI inputs", async () => {
+  const { directory } = await fixture();
+  await mkdir(join(directory, ".git", "info"), { recursive: true });
+  await writeFile(join(directory, ".git", "info", "exclude"), "scope-output\n");
+  const owners = [
+    "tests/boundary/filesystem/ciChangeScope.test.ts",
+    "tests/boundary/filesystem/ciFeedback.test.ts",
+    "tests/boundary/filesystem/ciPrHealth.test.ts",
+    "tests/boundary/filesystem/ciPrHealthHeadLookup.test.ts",
+  ];
+  const shared = "scripts/ci/plan.mjs";
+  const reporter = [
+    "scripts/ci/pr-ci-health.d.mts",
+    "scripts/ci/pr-ci-health.mjs",
+  ];
+  const base = await change(directory, [...owners, shared, ...reporter]);
+  const head = await change(directory, reporter, "Reporter update\n");
+  expect(await runPlanScript(directory, base, head)).toMatchObject({
+    code: true,
+    runtime: false,
+    testSelection: { mode: "selected", files: owners, shards: 1 },
+    testShards: ["1/1"],
+  });
+  expect(
+    await runPlanScript(directory, base, head, { full: true }),
+  ).toMatchObject({
+    testSelection: { mode: "full" },
+  });
+  const mixed = await change(directory, [shared], "Shared update\n");
+  expect(await runPlanScript(directory, base, mixed)).toMatchObject({
+    testSelection: { mode: "full", reason: "Shared boundary: " + shared },
+    testShards: expect.arrayContaining(["10/10"]),
+  });
+});
+
 it("preserves a provider lane when a portable CI reporter changes with provider source", async () => {
   expect(
     await classifyPaths(["scripts/ci/test-report.mjs", "src/evm/Example.ts"]),
@@ -905,6 +993,42 @@ it("traces an exact template import alongside an unrelated changed test", async 
     testSelection: { mode: "selected", files: [test, unrelated] },
   });
 });
+
+it.for([
+  [
+    "src/domain/zipPackageFormat.ts",
+    [
+      "tests/boundary/filesystem/artifactZipIntegrity.test.ts",
+      "tests/boundary/filesystem/zipDetection.test.ts",
+    ],
+  ],
+  [
+    "src/resources/ZipArtifactReader.ts",
+    ["tests/boundary/filesystem/artifactZipIntegrity.test.ts"],
+  ],
+  [
+    "src/resources/AsarHeader.ts",
+    ["tests/boundary/filesystem/zipDetection.test.ts"],
+  ],
+] as const)(
+  "keeps container inventory consumers selected when %s changes",
+  async ([input, consumers]) => {
+    const { directory } = await fixture();
+    const producer = "tests/boundary/filesystem/containerProducer.test.ts";
+    const module = input.replace(/\.ts$/u, ".js");
+    await change(directory, [producer], `import "../../../${module}";\n`);
+    const base = await change(directory, [input, ...consumers]);
+    const head = await change(directory, [input], "Container reader update\n");
+    expect(await runPlanScript(directory, base, head)).toMatchObject({
+      testSelection: {
+        mode: "selected",
+        files: [...consumers, producer].sort(),
+        shards: 1,
+      },
+      testShards: ["1/1"],
+    });
+  },
+);
 
 it.for([
   "src/domain/jsonStringByteLength.ts",
