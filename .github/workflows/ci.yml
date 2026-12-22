@@ -659,6 +659,7 @@ jobs:
           CI_REPOSITORY_ID: ${{ github.repository_id }}
           CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           CI_TIMING_TIER: ${{ needs.changes.outputs.tier }}
+          CI_TEST_MODE: ${{ needs.changes.outputs.test_mode }}
         run: node scripts/ci/test-history.mjs
       - name: Download previous timing report
         if: fromJSON(steps.history.outputs.run-ids || '[]')[0] != null
@@ -817,10 +818,9 @@ jobs:
           npm run test:ci:merge --
           --coverage.reportsDirectory=coverage
           --coverage.reporter=text
-          --coverage.reporter=json-summary
-          --coverage.reporter=lcov
-          --reporter=dot
-          --reporter=junit
+          --coverage.reporter="$PWD/scripts/ci/coverage-files-reporter.mjs"
+          --reporter=minimal --silent=false
+          --reporter=./scripts/ci/junit-reporter.mjs
           --reporter=json
           --reporter=./scripts/ci/test-timing-reporter.mjs
           --outputFile.junit=test-results.xml
@@ -832,8 +832,8 @@ jobs:
           needs.changes.outputs.tier == 'fast'
         run: >-
           npm exec -- vitest --merge-reports
-          --reporter=dot
-          --reporter=junit
+          --reporter=minimal --silent=false
+          --reporter=./scripts/ci/junit-reporter.mjs
           --reporter=json
           --reporter=./scripts/ci/test-timing-reporter.mjs
           --outputFile.junit=test-results.xml
@@ -869,6 +869,7 @@ jobs:
         if: needs.changes.outputs.code == 'true' && !cancelled() && hashFiles('test-results.json') != ''
         with:
           name: test-results
+          compression-level: ${{ needs.changes.outputs.tier == 'full' && 4 || 6 }}
           overwrite: true
           path: |
             test-results.xml
@@ -1069,6 +1070,7 @@ jobs:
         with:
           name: verified-release-package
           path: .cache/verified-package/
+          compression-level: 0
           include-hidden-files: true
           if-no-files-found: error
           overwrite: true
@@ -1250,6 +1252,8 @@ jobs:
         run: node scripts/verify-windows-native-inspection.mjs
       - name: Run curated Windows capability tests
         if: matrix.suite == 'capabilities' && needs.changes.outputs.package == 'true'
+        env:
+          REA_CI_WINDOWS_CURATED: "1"
         run: >-
           npx vitest run --coverage.enabled=false
           --reporter=default --reporter=./scripts/ci/test-timing-reporter.mjs

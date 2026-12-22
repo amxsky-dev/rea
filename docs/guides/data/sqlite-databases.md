@@ -122,6 +122,28 @@ requires `table`, defaults to 20 and accepts positive safe integers. Samples
 remain subject to the byte and worker resource limits below, regardless of row count. The result reports
 the selected limit, returned count and whether more rows were observed.
 
+On the CLI, use decimal digits for both `--row-limit` and
+`--worker-timeout-ms`. For example, `--row-limit 02` requests two rows.
+With `--json`, `--row-limit 0x2` and `--worker-timeout-ms 1e4` each
+produce `VALIDATION_ERROR` before sampling. Look for `rowLimit` or
+`workerTimeoutMs` in `fieldErrors[].path` and retry with `2` or `10000`,
+respectively.
+
+Use `normalized_result.rows.columns` to label each position in
+`rows.values`. The table's schema can have a different column order or
+even a different count. For example, given `scores(key TEXT PRIMARY KEY,
+value INT)`, try this projection.
+
+```sh
+rea inspect-sqlite-database ./app.sqlite --schema-scope inventory \
+  --table scores --column value --column key --column value --json
+```
+
+The schema entry for `scores` reports `column_count: 2` and `columns: []`
+because column details were not requested. The row result still lists
+`["value", "key", "value"]` and returns three cells per row. Converting
+each row to an object keyed by column name would lose the repeated position.
+
 Rows are read in a stated unique order reported as `rows.order`: `rowid` for
 rowid tables, and `primary_key` for `WITHOUT ROWID` tables, reusing the
 primary-key index's own direction and declared collation. `rows.row_offset`
@@ -377,9 +399,3 @@ owns the exact versions. The repository-pinned runtime also runs the full
 suite. CI's required gate waits for every selected
 SQLite matrix job; a failed, cancelled, skipped or missing selected lane blocks
 the gate. Workflow changes themselves select the build and compatibility lane.
-
-PR checks run against GitHub's merge with the current base branch. A later
-change to `main` can introduce failures outside SQLite; inspect the failing
-job and recheck the updated merge before treating an earlier green run as
-current verification. Compatibility checks detect regressions, but cannot
-guarantee that an arbitrary future upstream change remains compatible.

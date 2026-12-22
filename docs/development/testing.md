@@ -587,6 +587,13 @@ retains both failures and the original failure as its cause.
 commands, including a non-zero status whose stdout is still a JSON document,
 and closes that process after the file.
 
+The package verifier shares a temporary Node compile cache across fresh
+installed CLI processes from discovery through setup and uninstall. Installation,
+update, MCP startup measurements and extracted plugin checks keep their original
+environments. The verifier respects an explicit `NODE_COMPILE_CACHE` and skips
+its own cache when `NODE_V8_COVERAGE` is set or `NODE_DISABLE_COMPILE_CACHE=1`.
+Workspace cleanup removes the temporary cache after the processes exit.
+
 The Apple artifact verifier step shares a job-temporary bytecode cache among
 its fresh CLI/MCP children via `REA_ARTIFACT_NODE_COMPILE_CACHE`. The artifact
 helper maps this setting to child `NODE_COMPILE_CACHE`; npm, Turbo, and nested
@@ -1446,8 +1453,10 @@ publish `test-timings-full`. The build job accepts only verified artifacts from
 successful default-branch CI runs that match its tier. It lists one page of
 matching artifacts and checks up to five producer runs individually. When
 eligible artifacts remain, it can check them against up to three pages of
-successful CI runs within the shared 20-second lookup budget. A tier with no qualifying artifact leaves history unset. The build
-downloads the small, checkout-relative timing file. Timing weights come from Vitest module
+successful CI runs within the shared 20-second lookup budget. Complete fast
+and full suites use each file's median duration from up to three verified
+reports for their tier. Selected fast runs use one report. A tier with no
+qualifying artifact leaves history unset. Timing weights come from Vitest module
 diagnostics and include tests and hooks, worker preparation, environment,
 imports, and setup. Import timings already include transform waits, which are
 not added again. The weights describe file costs under the measured worker and
